@@ -1,0 +1,27 @@
+name: Build IPSwitcher (WinForms)
+
+on:
+  push:
+    branches: [ ip-switcher-winforms ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Build Release (.NET Framework 4.8)
+        run: msbuild winforms/IPSwitcher.csproj /p:Configuration=Release /p:Platform=AnyCPU /m /verbosity:minimal /p:CodePage=65001
+
+      - name: Upload single exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: IPSwitcher
+          path: winforms/bin/Release/IPSwitcher.exe
+          if-no-files-found: error
+          compression-level: 0
