@@ -14,7 +14,8 @@ namespace IPSwitcher
 
         private ComboBox cmbAdapter;
         private Button btnRefresh;
-        private Button btnToggleAdapter;
+        private Button btnDisable;
+        private Button btnEnable;
         private Label lblCurrent;
         private bool? currentAdminEnabled;
 
@@ -34,156 +35,216 @@ namespace IPSwitcher
         {
             this.profiles = ProfileStore.Load();
             this.Text = "IP 切换器";
-            this.FormBorderStyle = FormBorderStyle.FixedDialog;
+            this.FormBorderStyle = FormBorderStyle.Sizable;
             this.MaximizeBox = false;
+            this.MinimizeBox = true;
             this.StartPosition = FormStartPosition.CenterScreen;
-            this.ClientSize = new Size(470, 585);
-            this.Font = new Font("Microsoft YaHei UI", 9F);
+            this.ClientSize = new Size(520, 620);
+            this.MinimumSize = new Size(460, 520);
+            this.AutoScaleMode = AutoScaleMode.Dpi;
+            this.Font = SystemFonts.MessageBoxFont;
 
             BuildUi();
             BuildTray();
             RefreshAdapters();
             RefreshProfileList();
             if (this.profiles.Count > 0) SelectProfile(this.profiles[0]);
-            SetStatus("就绪。双击方案一键切换；Ctrl+D 禁用/启用网卡，Ctrl+E 启用网卡。", false);
+            SetStatus("就绪。双击方案一键切换；Ctrl+D 禁用网卡，Ctrl+E 启用网卡。", false);
+        }
+
+        private static Label MakeLabel(string text)
+        {
+            Label lbl = new Label();
+            lbl.Text = text;
+            lbl.AutoSize = true;
+            lbl.Margin = new Padding(0, 3, 0, 3);
+            return lbl;
+        }
+
+        private static Button MakeButton(string text)
+        {
+            Button b = new Button();
+            b.Text = text;
+            b.AutoSize = true;
+            b.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            b.MinimumSize = new Size(72, 28);
+            b.Margin = new Padding(0, 2, 8, 2);
+            b.UseVisualStyleBackColor = true;
+            return b;
+        }
+
+        private static void AddFieldRow(TableLayoutPanel panel, ref int row, string caption, out TextBox box)
+        {
+            panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            Label lbl = MakeLabel(caption);
+            panel.Controls.Add(lbl, 0, row);
+
+            TextBox tb = new TextBox();
+            tb.Dock = DockStyle.Fill;
+            tb.Margin = new Padding(4, 2, 0, 2);
+            panel.Controls.Add(tb, 1, row);
+            box = tb;
+            row++;
         }
 
         private void BuildUi()
         {
-            Control c;
+            TableLayoutPanel root = new TableLayoutPanel();
+            root.Dock = DockStyle.Fill;
+            root.ColumnCount = 1;
+            root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            root.RowCount = 4;
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            root.Padding = new Padding(10, 8, 10, 8);
+            this.Controls.Add(root);
 
-            c = new Label();
-            c.Text = "目标网卡：";
-            c.Location = new Point(14, 14);
-            c.Size = new Size(72, 24);
-            this.Controls.Add(c);
+            // Row 0: 网卡选择与管理
+            TableLayoutPanel top = new TableLayoutPanel();
+            top.Dock = DockStyle.Fill;
+            top.AutoSize = true;
+            top.ColumnCount = 3;
+            top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            top.RowCount = 3;
+            top.Margin = new Padding(0, 0, 0, 8);
+            root.Controls.Add(top, 0, 0);
+
+            top.Controls.Add(MakeLabel("目标网卡："), 0, 0);
 
             this.cmbAdapter = new ComboBox();
             this.cmbAdapter.DropDownStyle = ComboBoxStyle.DropDownList;
-            this.cmbAdapter.Location = new Point(88, 11);
-            this.cmbAdapter.Size = new Size(310, 25);
+            this.cmbAdapter.Dock = DockStyle.Fill;
+            this.cmbAdapter.Margin = new Padding(4, 0, 6, 0);
             this.cmbAdapter.SelectedIndexChanged += new EventHandler(cmbAdapter_SelectedIndexChanged);
-            this.Controls.Add(this.cmbAdapter);
+            top.Controls.Add(this.cmbAdapter, 1, 0);
 
-            this.btnRefresh = new Button();
-            this.btnRefresh.Text = "刷新";
-            this.btnRefresh.Location = new Point(405, 10);
-            this.btnRefresh.Size = new Size(52, 26);
-            this.btnRefresh.Click += new EventHandler(btnRefresh_Click);
-            this.Controls.Add(this.btnRefresh);
+            this.btnRefresh = MakeButton("刷新");
+            top.Controls.Add(this.btnRefresh, 2, 0);
 
             this.lblCurrent = new Label();
-            this.lblCurrent.Location = new Point(14, 42);
-            this.lblCurrent.Size = new Size(305, 24);
-            this.lblCurrent.ForeColor = Color.Gray;
+            this.lblCurrent.Dock = DockStyle.Fill;
+            this.lblCurrent.AutoSize = false;
             this.lblCurrent.AutoEllipsis = true;
-            this.Controls.Add(this.lblCurrent);
+            this.lblCurrent.ForeColor = Color.Gray;
+            this.lblCurrent.Margin = new Padding(0, 4, 0, 2);
+            top.Controls.Add(this.lblCurrent, 0, 1);
+            top.SetColumnSpan(this.lblCurrent, 3);
 
-            this.btnToggleAdapter = new Button();
-            this.btnToggleAdapter.Text = "禁用网卡";
-            this.btnToggleAdapter.Location = new Point(330, 40);
-            this.btnToggleAdapter.Size = new Size(127, 25);
-            this.btnToggleAdapter.Click += new EventHandler(btnToggleAdapter_Click);
-            this.Controls.Add(this.btnToggleAdapter);
+            FlowLayoutPanel adminBtns = new FlowLayoutPanel();
+            adminBtns.Dock = DockStyle.Fill;
+            adminBtns.AutoSize = true;
+            adminBtns.WrapContents = true;
+            adminBtns.Margin = new Padding(0, 2, 0, 0);
+            this.btnDisable = MakeButton("禁用网卡");
+            this.btnEnable = MakeButton("启用网卡");
+            this.btnDisable.Click += new EventHandler(btnDisable_Click);
+            this.btnEnable.Click += new EventHandler(btnEnable_Click);
+            adminBtns.Controls.Add(this.btnDisable);
+            adminBtns.Controls.Add(this.btnEnable);
+            top.Controls.Add(adminBtns, 0, 2);
+            top.SetColumnSpan(adminBtns, 3);
 
+            // Row 1: 方案配置
             GroupBox grp = new GroupBox();
             grp.Text = "方案配置";
-            grp.Location = new Point(12, 68);
-            grp.Size = new Size(446, 252);
-            this.Controls.Add(grp);
+            grp.Dock = DockStyle.Fill;
+            grp.AutoSize = true;
+            grp.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            grp.Padding = new Padding(8, 6, 8, 6);
+            grp.Margin = new Padding(0, 0, 0, 8);
+            root.Controls.Add(grp, 0, 1);
 
-            AddField(grp, "方案名称", 22, 24, out c);
-            this.txtName = (TextBox)c;
-            this.txtName.Size = new Size(330, 23);
+            TableLayoutPanel form = new TableLayoutPanel();
+            form.Dock = DockStyle.Fill;
+            form.AutoSize = true;
+            form.ColumnCount = 2;
+            form.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            form.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            grp.Controls.Add(form);
 
+            int row = 0;
+            AddFieldRow(form, ref row, "方案名称：", out this.txtName);
+
+            form.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             this.chkDhcp = new CheckBox();
             this.chkDhcp.Text = "自动获取 IP 地址和 DNS（DHCP）";
-            this.chkDhcp.Location = new Point(22, 56);
-            this.chkDhcp.Size = new Size(280, 22);
+            this.chkDhcp.AutoSize = true;
+            this.chkDhcp.Margin = new Padding(2, 4, 0, 6);
             this.chkDhcp.CheckedChanged += new EventHandler(chkDhcp_CheckedChanged);
-            grp.Controls.Add(this.chkDhcp);
+            form.Controls.Add(this.chkDhcp, 0, row);
+            form.SetColumnSpan(this.chkDhcp, 2);
+            row++;
 
-            AddField(grp, "IPv4 地址", 22, 88, out c);
-            this.txtIp = (TextBox)c;
-            AddField(grp, "子网掩码", 22, 118, out c);
-            this.txtMask = (TextBox)c;
-            AddField(grp, "默认网关", 22, 148, out c);
-            this.txtGateway = (TextBox)c;
-            AddField(grp, "首选 DNS", 22, 178, out c);
-            this.txtDns1 = (TextBox)c;
-            AddField(grp, "备用 DNS", 22, 208, out c);
-            this.txtDns2 = (TextBox)c;
+            AddFieldRow(form, ref row, "IPv4 地址：", out this.txtIp);
+            AddFieldRow(form, ref row, "子网掩码：", out this.txtMask);
+            AddFieldRow(form, ref row, "默认网关：", out this.txtGateway);
+            AddFieldRow(form, ref row, "首选 DNS：", out this.txtDns1);
+            AddFieldRow(form, ref row, "备用 DNS：", out this.txtDns2);
             this.txtMask.Text = "255.255.255.0";
 
-            Button btnApply = new Button();
-            btnApply.Text = "一键应用";
-            btnApply.Location = new Point(22, 236);
-            btnApply.Size = new Size(96, 28);
+            form.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            FlowLayoutPanel actions = new FlowLayoutPanel();
+            actions.Dock = DockStyle.Fill;
+            actions.AutoSize = true;
+            actions.WrapContents = true;
+            actions.Margin = new Padding(0, 8, 0, 0);
+            Button btnApply = MakeButton("一键应用");
+            Button btnSave = MakeButton("保存方案");
+            Button btnSaveAs = MakeButton("另存为");
+            Button btnDelete = MakeButton("删除");
             btnApply.Click += new EventHandler(btnApply_Click);
-            grp.Controls.Add(btnApply);
-
-            Button btnSave = new Button();
-            btnSave.Text = "保存方案";
-            btnSave.Location = new Point(128, 236);
-            btnSave.Size = new Size(84, 28);
             btnSave.Click += new EventHandler(btnSave_Click);
-            grp.Controls.Add(btnSave);
-
-            Button btnSaveAs = new Button();
-            btnSaveAs.Text = "另存为";
-            btnSaveAs.Location = new Point(220, 236);
-            btnSaveAs.Size = new Size(72, 28);
             btnSaveAs.Click += new EventHandler(btnSaveAs_Click);
-            grp.Controls.Add(btnSaveAs);
-
-            Button btnDelete = new Button();
-            btnDelete.Text = "删除";
-            btnDelete.Location = new Point(300, 236);
-            btnDelete.Size = new Size(72, 28);
             btnDelete.Click += new EventHandler(btnDelete_Click);
-            grp.Controls.Add(btnDelete);
+            actions.Controls.Add(btnApply);
+            actions.Controls.Add(btnSave);
+            actions.Controls.Add(btnSaveAs);
+            actions.Controls.Add(btnDelete);
+            form.Controls.Add(actions, 0, row);
+            form.SetColumnSpan(actions, 2);
 
+            // Row 2: 已保存方案列表
             GroupBox grpList = new GroupBox();
             grpList.Text = "已保存方案（双击即可切换）";
-            grpList.Location = new Point(12, 328);
-            grpList.Size = new Size(446, 168);
-            this.Controls.Add(grpList);
+            grpList.Dock = DockStyle.Fill;
+            grpList.Padding = new Padding(6, 6, 6, 6);
+            grpList.Margin = new Padding(0, 0, 0, 8);
+            root.Controls.Add(grpList, 0, 2);
 
             this.lstProfiles = new ListBox();
-            this.lstProfiles.Location = new Point(20, 348);
-            this.lstProfiles.Size = new Size(430, 140);
+            this.lstProfiles.Dock = DockStyle.Fill;
+            this.lstProfiles.IntegralHeight = false;
             this.lstProfiles.SelectedIndexChanged += new EventHandler(lstProfiles_SelectedIndexChanged);
             this.lstProfiles.DoubleClick += new EventHandler(lstProfiles_DoubleClick);
             grpList.Controls.Add(this.lstProfiles);
 
+            // Row 3: 状态与配置路径
+            TableLayoutPanel footer = new TableLayoutPanel();
+            footer.Dock = DockStyle.Fill;
+            footer.AutoSize = true;
+            footer.ColumnCount = 1;
+            footer.RowCount = 2;
+            footer.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            footer.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            root.Controls.Add(footer, 0, 3);
+
             this.lblStatus = new Label();
-            this.lblStatus.Location = new Point(14, 506);
-            this.lblStatus.Size = new Size(444, 44);
-            this.lblStatus.ForeColor = Color.DimGray;
-            this.Controls.Add(this.lblStatus);
+            this.lblStatus.Dock = DockStyle.Fill;
+            this.lblStatus.AutoSize = false;
+            this.lblStatus.MinimumSize = new Size(0, 34);
+            this.lblStatus.ForeColor = Color.SeaGreen;
+            footer.Controls.Add(this.lblStatus, 0, 0);
 
-            Label lblTip = new Label();
-            lblTip.Text = "配置文件：" + ProfileStore.Location;
-            lblTip.Location = new Point(14, 555);
-            lblTip.Size = new Size(444, 18);
-            lblTip.ForeColor = Color.Silver;
-            lblTip.AutoEllipsis = true;
-            this.Controls.Add(lblTip);
-        }
-
-        private void AddField(Control parent, string label, int x, int y, out Control box)
-        {
-            Label lbl = new Label();
-            lbl.Text = label;
-            lbl.Location = new Point(x, y + 3);
-            lbl.Size = new Size(68, 22);
-            parent.Controls.Add(lbl);
-
-            TextBox tb = new TextBox();
-            tb.Location = new Point(x + 74, y);
-            tb.Size = new Size(220, 23);
-            parent.Controls.Add(tb);
-            box = tb;
+            Label tip = new Label();
+            tip.Text = "配置文件：" + ProfileStore.Location;
+            tip.AutoSize = true;
+            tip.AutoEllipsis = true;
+            tip.ForeColor = Color.Silver;
+            footer.Controls.Add(tip, 0, 1);
         }
 
         private void BuildTray()
@@ -226,13 +287,14 @@ namespace IPSwitcher
             int idx = this.cmbAdapter.SelectedIndex;
             if (idx >= 0 && idx < this.adapters.Count)
             {
+                string adapterName = this.adapters[idx].Name;
                 this.trayMenu.Items.Add(new ToolStripSeparator());
-                string action = this.currentAdminEnabled == false ? "启用网卡：" : "禁用网卡：";
-                ToolStripItem toggle = this.trayMenu.Items.Add(action + this.adapters[idx].Name);
-                toggle.Click += delegate(object sender, EventArgs e)
-                {
-                    ToggleCurrentAdapter(null);
-                };
+
+                ToolStripItem disable = this.trayMenu.Items.Add("禁用网卡：" + adapterName);
+                disable.Click += delegate(object sender, EventArgs e) { ToggleAdapter(false, true); };
+
+                ToolStripItem enable = this.trayMenu.Items.Add("启用网卡：" + adapterName);
+                enable.Click += delegate(object sender, EventArgs e) { ToggleAdapter(true, true); };
             }
 
             this.trayMenu.Items.Add(new ToolStripSeparator());
@@ -254,7 +316,8 @@ namespace IPSwitcher
             if (this.adapters.Count == 0)
             {
                 this.lblCurrent.Text = "未检测到网卡。";
-                this.btnToggleAdapter.Enabled = false;
+                this.btnDisable.Enabled = false;
+                this.btnEnable.Enabled = false;
                 this.currentAdminEnabled = null;
                 return;
             }
@@ -272,56 +335,32 @@ namespace IPSwitcher
                 }
             }
             this.cmbAdapter.SelectedIndex = idx;
+            this.btnDisable.Enabled = true;
+            this.btnEnable.Enabled = true;
             UpdateCurrentLabel();
         }
 
         private void UpdateCurrentLabel()
         {
             int idx = this.cmbAdapter.SelectedIndex;
-            if (idx < 0 || idx >= this.adapters.Count)
-            {
-                this.btnToggleAdapter.Enabled = false;
-                return;
-            }
+            if (idx < 0 || idx >= this.adapters.Count) return;
             AdapterInfo a = this.adapters[idx];
             this.currentAdminEnabled = NetworkManager.GetAdminState(a.Id);
             string adminText = this.currentAdminEnabled.HasValue
-                ? (this.currentAdminEnabled.Value ? "已启用" : "已禁用") : "状态未知";
+                ? (this.currentAdminEnabled.Value ? "管理状态：已启用" : "管理状态：已禁用")
+                : "管理状态：未知";
             this.lblCurrent.Text = string.Format("{0} | {1} | 网关 {2}",
                 a.Ip ?? "无 IPv4", adminText, a.Gateway ?? "-");
-            this.btnToggleAdapter.Text = this.currentAdminEnabled == false ? "启用网卡" : "禁用网卡";
-            this.btnToggleAdapter.Enabled = true;
-        }
-
-        private void ToggleCurrentAdapter(bool? forceEnable)
-        {
-            int idx = this.cmbAdapter.SelectedIndex;
-            if (idx < 0 || idx >= this.adapters.Count)
-            {
-                SetStatus("请先选择目标网卡。", true);
-                return;
-            }
-            AdapterInfo a = this.adapters[idx];
-            bool enable = forceEnable.HasValue ? forceEnable.Value : (this.currentAdminEnabled == false);
-
-            string error = NetworkManager.SetAdapterAdminState(a.Id, enable);
-            if (error != null)
-            {
-                SetStatus("网卡操作失败：" + error, true);
-                return;
-            }
-            SetStatus((enable ? "已启用网卡「" : "已禁用网卡「") + a.Name + "」。", false);
-            this.trayIcon.ShowBalloonTip(2000, "IP 切换器",
-                (enable ? "已启用网卡：" : "已禁用网卡：") + a.Name, ToolTipIcon.Info);
-            RefreshAdapters();
-            RebuildTrayMenu();
         }
 
         private void RefreshProfileList()
         {
+            int selected = this.lstProfiles.SelectedIndex;
             this.lstProfiles.Items.Clear();
             foreach (Profile p in this.profiles)
                 this.lstProfiles.Items.Add(p.Name + "   |   " + p.Summary + "   |   " + (p.AdapterName ?? ""));
+            if (selected >= 0 && selected < this.lstProfiles.Items.Count)
+                this.lstProfiles.SelectedIndex = selected;
             RebuildTrayMenu();
         }
 
@@ -406,16 +445,44 @@ namespace IPSwitcher
             }
 
             int idx = forceNew ? -1 : FindProfileIndex(p.Name);
-            if (idx >= 0) this.profiles[idx] = p;
+            bool updated = idx >= 0;
+            if (updated) this.profiles[idx] = p;
             else this.profiles.Add(p);
 
             ProfileStore.Save(this.profiles);
             RefreshProfileList();
             for (int i = 0; i < this.lstProfiles.Items.Count; i++)
             {
-                if (this.lstProfiles.Items[i].ToString().StartsWith(p.Name + "   |")) this.lstProfiles.SelectedIndex = i;
+                if (this.lstProfiles.Items[i].ToString().StartsWith(p.Name + "   |"))
+                {
+                    this.lstProfiles.SelectedIndex = i;
+                    break;
+                }
             }
-            SetStatus("已保存方案「" + p.Name + "」。", false);
+            SetStatus((updated ? "已更新方案「" : "已保存方案「") + p.Name + "」。", false);
+        }
+
+        private void ToggleAdapter(bool enable, bool fromTray)
+        {
+            int idx = this.cmbAdapter.SelectedIndex;
+            if (idx < 0 || idx >= this.adapters.Count)
+            {
+                SetStatus("请先选择目标网卡。", true);
+                return;
+            }
+            AdapterInfo a = this.adapters[idx];
+            string error = NetworkManager.SetAdapterAdminState(a.Id, enable);
+            if (error != null)
+            {
+                SetStatus("网卡操作失败：" + error, true);
+                if (fromTray) MessageBox.Show(error, "网卡操作失败", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+            SetStatus((enable ? "已启用网卡「" : "已禁用网卡「") + a.Name + "」。", false);
+            this.trayIcon.ShowBalloonTip(2000, "IP 切换器",
+                (enable ? "已启用网卡：" : "已禁用网卡：") + a.Name, ToolTipIcon.Info);
+            RefreshAdapters();
+            RebuildTrayMenu();
         }
 
         private void btnApply_Click(object sender, EventArgs e)
@@ -467,21 +534,26 @@ namespace IPSwitcher
             SetStatus("已刷新网卡状态。", false);
         }
 
-        private void btnToggleAdapter_Click(object sender, EventArgs e)
+        private void btnDisable_Click(object sender, EventArgs e)
         {
-            ToggleCurrentAdapter(null);
+            ToggleAdapter(false, false);
+        }
+
+        private void btnEnable_Click(object sender, EventArgs e)
+        {
+            ToggleAdapter(true, false);
         }
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
             if (keyData == (Keys.Control | Keys.D))
             {
-                ToggleCurrentAdapter(null);
+                ToggleAdapter(false, false);
                 return true;
             }
             if (keyData == (Keys.Control | Keys.E))
             {
-                ToggleCurrentAdapter(true);
+                ToggleAdapter(true, false);
                 return true;
             }
             return base.ProcessCmdKey(ref msg, keyData);
@@ -500,6 +572,7 @@ namespace IPSwitcher
         private void cmbAdapter_SelectedIndexChanged(object sender, EventArgs e)
         {
             UpdateCurrentLabel();
+            RebuildTrayMenu();
         }
 
         private void lstProfiles_SelectedIndexChanged(object sender, EventArgs e)
@@ -516,12 +589,12 @@ namespace IPSwitcher
 
         private void trayIcon_DoubleClick(object sender, EventArgs e)
         {
-            ShowMain();
+            RestoreFromTray();
         }
 
         private void show_Click(object sender, EventArgs e)
         {
-            ShowMain();
+            RestoreFromTray();
         }
 
         private void exit_Click(object sender, EventArgs e)
@@ -531,12 +604,27 @@ namespace IPSwitcher
             Application.Exit();
         }
 
-        private void ShowMain()
+        public void RestoreFromTray()
         {
+            if (this.InvokeRequired)
+            {
+                this.BeginInvoke(new MethodInvoker(RestoreFromTray));
+                return;
+            }
             this.Show();
             this.WindowState = FormWindowState.Normal;
             this.BringToFront();
             this.Activate();
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == 0x0400 + 100)
+            {
+                RestoreFromTray();
+                return;
+            }
+            base.WndProc(ref m);
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
@@ -559,36 +647,43 @@ namespace IPSwitcher
                 form.Text = title;
                 form.FormBorderStyle = FormBorderStyle.FixedDialog;
                 form.StartPosition = FormStartPosition.CenterParent;
-                form.ClientSize = new Size(320, 110);
+                form.AutoSize = true;
+                form.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+                form.MinimumSize = new Size(340, 130);
                 form.MaximizeBox = false;
                 form.MinimizeBox = false;
-                form.Font = new Font("Microsoft YaHei UI", 9F);
+                form.Font = SystemFonts.MessageBoxFont;
+
+                TableLayoutPanel panel = new TableLayoutPanel();
+                panel.Dock = DockStyle.Fill;
+                panel.AutoSize = true;
+                panel.ColumnCount = 1;
+                panel.RowCount = 3;
+                panel.Padding = new Padding(12);
+                form.Controls.Add(panel);
 
                 Label lbl = new Label();
                 lbl.Text = prompt;
-                lbl.Location = new Point(14, 14);
-                lbl.Size = new Size(292, 22);
-                form.Controls.Add(lbl);
+                lbl.AutoSize = true;
+                panel.Controls.Add(lbl, 0, 0);
 
                 TextBox tb = new TextBox();
-                tb.Location = new Point(14, 42);
-                tb.Size = new Size(292, 23);
+                tb.Dock = DockStyle.Fill;
                 tb.Text = defaultValue ?? "";
-                form.Controls.Add(tb);
+                tb.Margin = new Padding(0, 6, 0, 10);
+                panel.Controls.Add(tb, 0, 1);
 
-                Button ok = new Button();
-                ok.Text = "确定";
+                FlowLayoutPanel btns = new FlowLayoutPanel();
+                btns.Dock = DockStyle.Fill;
+                btns.AutoSize = true;
+                btns.FlowDirection = FlowDirection.RightToLeft;
+                Button ok = MakeButton("确定");
+                Button cancel = MakeButton("取消");
                 ok.DialogResult = DialogResult.OK;
-                ok.Location = new Point(152, 76);
-                ok.Size = new Size(72, 26);
-                form.Controls.Add(ok);
-
-                Button cancel = new Button();
-                cancel.Text = "取消";
                 cancel.DialogResult = DialogResult.Cancel;
-                cancel.Location = new Point(234, 76);
-                cancel.Size = new Size(72, 26);
-                form.Controls.Add(cancel);
+                btns.Controls.Add(ok);
+                btns.Controls.Add(cancel);
+                panel.Controls.Add(btns, 0, 2);
 
                 form.AcceptButton = ok;
                 form.CancelButton = cancel;

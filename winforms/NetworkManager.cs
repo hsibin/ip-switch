@@ -97,8 +97,10 @@ namespace IPSwitcher
             if (!IsIPv4(p.IpAddress)) return "IPv4 地址不合法。";
             if (!IsIPv4(p.SubnetMask) || !IsContiguousMask(p.SubnetMask)) return "子网掩码不合法（需为连续掩码，如 255.255.255.0）。";
             if (!string.IsNullOrEmpty(p.Gateway) && !IsIPv4(p.Gateway)) return "默认网关不合法。";
-            if (!IsIPv4(p.Dns1)) return "首选 DNS 不合法（静态模式必填）。";
+            if (!string.IsNullOrEmpty(p.Dns1) && !IsIPv4(p.Dns1)) return "首选 DNS 不合法。";
             if (!string.IsNullOrEmpty(p.Dns2) && !IsIPv4(p.Dns2)) return "备用 DNS 不合法。";
+            if (string.IsNullOrEmpty(p.Dns1) && !string.IsNullOrEmpty(p.Dns2))
+                return "填写备用 DNS 前请先填写首选 DNS。";
             return null;
         }
 
@@ -133,11 +135,18 @@ namespace IPSwitcher
                 string gw = string.IsNullOrEmpty(p.Gateway) ? "none" : p.Gateway.Trim();
                 commands.Add("interface ipv4 set address name=" + name + " static " +
                              p.IpAddress.Trim() + " " + p.SubnetMask.Trim() + " " + gw);
-                commands.Add("interface ipv4 set dnsservers name=" + name + " static " +
-                             p.Dns1.Trim() + " primary");
-                if (!string.IsNullOrEmpty(p.Dns2))
-                    commands.Add("interface ipv4 add dnsservers name=" + name + " static " +
-                                 p.Dns2.Trim() + " index=2");
+                if (string.IsNullOrEmpty(p.Dns1))
+                {
+                    commands.Add("interface ipv4 set dnsservers name=" + name + " static none");
+                }
+                else
+                {
+                    commands.Add("interface ipv4 set dnsservers name=" + name + " static " +
+                                 p.Dns1.Trim() + " primary");
+                    if (!string.IsNullOrEmpty(p.Dns2))
+                        commands.Add("interface ipv4 add dnsservers name=" + name + " static " +
+                                     p.Dns2.Trim() + " index=2");
+                }
             }
 
             foreach (string cmd in commands)
@@ -162,41 +171,50 @@ namespace IPSwitcher
         {
             string adapterName = FindAdapterName(adapterId);
             if (adapterName == null) return "目标网卡未找到。";
-            string name = "\"" + adapterName.Replace("\"", "") + "\"";
-            return RunNetsh("interface set interface name=" + name + " admin=" + (enable ? "enabled" : "disabled"));
+            string escaped = adapterName.Replace("'", "''");
+            string script = (enable ? "Enable-NetAdapter" : "Disable-NetAdapter") +
+                            " -Name '" + escaped + "' -Confirm:$false -ErrorAction Stop";
+            string output;
+            return RunCommand("powershell",
+                "-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"" + script + "\"",
+                out output);
         }
 
         public static bool? GetAdminState(string adapterId)
         {
             string adapterName = FindAdapterName(adapterId);
             if (adapterName == null) return null;
-            string name = "\"" + adapterName.Replace("\"", "") + "\"";
+            string escaped = adapterName.Replace("'", "''");
+            string script = "(Get-NetAdapter -Name '" + escaped + "' -ErrorAction Stop).AdminStatus";
             string output;
-            string error = RunNetshCore("interface show interface name=" + name, out output);
+            string error = RunCommand("powershell",
+                "-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"" + script + "\"",
+                out output);
             if (error != null || output == null) return null;
-            if (output.Contains("已禁用") || output.Contains("Disabled")) return false;
-            if (output.Contains("已启用") || output.Contains("Enabled")) return true;
+            if (output.Contains("Disabled")) return false;
+            if (output.Contains("Enabled")) return true;
             return null;
         }
 
         private static string RunNetsh(string args)
         {
             string output;
-            return RunNetshCore(args, out output);
+            return RunCommand("netsh", args, out output);
         }
 
-        private static string RunNetshCore(string args, out string output)
+        private static string RunCommand(string file, string args, out string output)
         {
             output = null;
-            ProcessStartInfo psi = new ProcessStartInfo("netsh", args);
+            ProcessStartInfo psi = new ProcessStartInfo(file, args);
             psi.UseShellExecute = false;
             psi.CreateNoWindow = true;
             psi.RedirectStandardOutput = true;
             psi.RedirectStandardError = true;
             try
             {
-                psi.StandardOutputEncoding = Encoding.GetEncoding(936);
-                psi.StandardErrorEncoding = Encoding.GetEncoding(936);
+                Encoding enc = file == "netsh" ? Encoding.GetEncoding(936) : Encoding.Default;
+                psi.StandardOutputEncoding = enc;
+                psi.StandardErrorEncoding = enc;
             }
             catch
             {
@@ -208,13 +226,13 @@ namespace IPSwitcher
             {
                 using (Process proc = Process.Start(psi))
                 {
-                    if (proc == null) return "无法启动 netsh，请确认以管理员身份运行。";
+                    if (proc == null) return "无法启动 " + file + "，请确认以管理员身份运行。";
                     output = proc.StandardOutput.ReadToEnd();
                     string errOut = proc.StandardError.ReadToEnd();
-                    if (!proc.WaitForExit(15000))
+                    if (!proc.WaitForExit(20000))
                     {
                         proc.Kill();
-                        return "netsh 执行超时。";
+                        return file + " 执行超时。";
                     }
                     if (proc.ExitCode != 0)
                     {
@@ -226,7 +244,7 @@ namespace IPSwitcher
             }
             catch (Exception ex)
             {
-                return "执行 netsh 异常：" + ex.Message;
+                return "执行 " + file + " 异常：" + ex.Message;
             }
             return null;
         }
