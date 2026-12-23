@@ -39,8 +39,8 @@ namespace IPSwitcher
             this.MaximizeBox = false;
             this.MinimizeBox = true;
             this.StartPosition = FormStartPosition.CenterScreen;
-            this.ClientSize = new Size(520, 620);
-            this.MinimumSize = new Size(460, 520);
+            this.ClientSize = new Size(520, 700);
+            this.MinimumSize = new Size(460, 640);
             this.AutoScaleMode = AutoScaleMode.Dpi;
             this.Font = SystemFonts.MessageBoxFont;
 
@@ -75,7 +75,7 @@ namespace IPSwitcher
 
         private static void AddFieldRow(TableLayoutPanel panel, ref int row, string caption, out TextBox box)
         {
-            panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            panel.RowStyles.Add(new RowStyle(SizeType.Absolute, 30F));
             Label lbl = MakeLabel(caption);
             panel.Controls.Add(lbl, 0, row);
 
@@ -94,22 +94,24 @@ namespace IPSwitcher
             root.ColumnCount = 1;
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             root.RowCount = 4;
-            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 105F));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 330F));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 58F));
             root.Padding = new Padding(10, 8, 10, 8);
             this.Controls.Add(root);
 
             // Row 0: 网卡选择与管理
             TableLayoutPanel top = new TableLayoutPanel();
             top.Dock = DockStyle.Fill;
-            top.AutoSize = true;
             top.ColumnCount = 3;
             top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             top.RowCount = 3;
+            top.RowStyles.Add(new RowStyle(SizeType.Absolute, 28F));
+            top.RowStyles.Add(new RowStyle(SizeType.Absolute, 24F));
+            top.RowStyles.Add(new RowStyle(SizeType.Absolute, 34F));
             top.Margin = new Padding(0, 0, 0, 8);
             root.Controls.Add(top, 0, 0);
 
@@ -152,15 +154,12 @@ namespace IPSwitcher
             GroupBox grp = new GroupBox();
             grp.Text = "方案配置";
             grp.Dock = DockStyle.Fill;
-            grp.AutoSize = true;
-            grp.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-            grp.Padding = new Padding(8, 6, 8, 6);
+            grp.Padding = new Padding(8, 4, 8, 6);
             grp.Margin = new Padding(0, 0, 0, 8);
             root.Controls.Add(grp, 0, 1);
 
             TableLayoutPanel form = new TableLayoutPanel();
             form.Dock = DockStyle.Fill;
-            form.AutoSize = true;
             form.ColumnCount = 2;
             form.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             form.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
@@ -169,7 +168,7 @@ namespace IPSwitcher
             int row = 0;
             AddFieldRow(form, ref row, "方案名称：", out this.txtName);
 
-            form.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            form.RowStyles.Add(new RowStyle(SizeType.Absolute, 32F));
             this.chkDhcp = new CheckBox();
             this.chkDhcp.Text = "自动获取 IP 地址和 DNS（DHCP）";
             this.chkDhcp.AutoSize = true;
@@ -186,7 +185,7 @@ namespace IPSwitcher
             AddFieldRow(form, ref row, "备用 DNS：", out this.txtDns2);
             this.txtMask.Text = "255.255.255.0";
 
-            form.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            form.RowStyles.Add(new RowStyle(SizeType.Absolute, 40F));
             FlowLayoutPanel actions = new FlowLayoutPanel();
             actions.Dock = DockStyle.Fill;
             actions.AutoSize = true;
@@ -310,8 +309,16 @@ namespace IPSwitcher
 
             this.adapters.Clear();
             this.adapters.AddRange(NetworkManager.GetAdapters());
-            this.cmbAdapter.Items.Clear();
-            foreach (AdapterInfo a in this.adapters) this.cmbAdapter.Items.Add(a);
+            this.cmbAdapter.SelectedIndexChanged -= new EventHandler(cmbAdapter_SelectedIndexChanged);
+            try
+            {
+                this.cmbAdapter.Items.Clear();
+                foreach (AdapterInfo a in this.adapters) this.cmbAdapter.Items.Add(a);
+            }
+            finally
+            {
+                this.cmbAdapter.SelectedIndexChanged += new EventHandler(cmbAdapter_SelectedIndexChanged);
+            }
 
             if (this.adapters.Count == 0)
             {

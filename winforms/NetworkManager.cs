@@ -84,6 +84,13 @@ namespace IPSwitcher
 
                 result.Add(info);
             }
+
+            HashSet<string> known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (AdapterInfo a in result) known.Add(a.Id);
+            foreach (AdapterInfo disabled in AdapterAdmin.GetDisabledAdapters())
+            {
+                if (!known.Contains(disabled.Id)) result.Add(disabled);
+            }
             return result;
         }
 
@@ -171,29 +178,14 @@ namespace IPSwitcher
         {
             string adapterName = FindAdapterName(adapterId);
             if (adapterName == null) return "目标网卡未找到。";
-            string escaped = adapterName.Replace("'", "''");
-            string script = (enable ? "Enable-NetAdapter" : "Disable-NetAdapter") +
-                            " -Name '" + escaped + "' -Confirm:$false -ErrorAction Stop";
-            string output;
-            return RunCommand("powershell",
-                "-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"" + script + "\"",
-                out output);
+            return AdapterAdmin.SetAdminState(adapterId, adapterName, enable);
         }
 
         public static bool? GetAdminState(string adapterId)
         {
             string adapterName = FindAdapterName(adapterId);
             if (adapterName == null) return null;
-            string escaped = adapterName.Replace("'", "''");
-            string script = "(Get-NetAdapter -Name '" + escaped + "' -ErrorAction Stop).AdminStatus";
-            string output;
-            string error = RunCommand("powershell",
-                "-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"" + script + "\"",
-                out output);
-            if (error != null || output == null) return null;
-            if (output.Contains("Disabled")) return false;
-            if (output.Contains("Enabled")) return true;
-            return null;
+            return AdapterAdmin.GetAdminState(adapterId, adapterName);
         }
 
         private static string RunNetsh(string args)
@@ -212,9 +204,8 @@ namespace IPSwitcher
             psi.RedirectStandardError = true;
             try
             {
-                Encoding enc = file == "netsh" ? Encoding.GetEncoding(936) : Encoding.Default;
-                psi.StandardOutputEncoding = enc;
-                psi.StandardErrorEncoding = enc;
+                psi.StandardOutputEncoding = Encoding.GetEncoding(936);
+                psi.StandardErrorEncoding = Encoding.GetEncoding(936);
             }
             catch
             {
